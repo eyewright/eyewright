@@ -61,6 +61,18 @@ fast comparisons — label results *exploratory*.
 6. **Robustness** — 3 prompt paraphrases x 2 seeds for generative candidates;
    option-order shuffle; pin API model versions + dates per run.
 
+## Label audit (2026-12-08)
+
+Packet: `bench/audit/packet.html` (100 blind decisions, one per case, 25 per
+workflow). Gold is in `bench/audit/key.jsonl`, not in the packet.
+
+Status: pending. Result goes here as observed agreement and Cohen's kappa.
+
+Command: `python bench/audit/score_audit.py --markdown`.
+
+If kappa is below 0.61, the bench stays screening and this note says so with the
+bar. An unlabeled decision is not a pass.
+
 ## Candidate-specific notes (2026-10-09)
 
 - `clef-flash` is blocked twice: "non-finite logit" on Ollama 0.35.1 **and** 0.40.0,

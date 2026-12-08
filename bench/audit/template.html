@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eyewright label audit</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --line: #2a2f3a;
+    --text: #e6e8ee;
+    --muted: #9aa3b2;
+    --accent: #7aa2ff;
+    --good: #4ade80;
+    --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  header {
+    position: sticky; top: 0; z-index: 2; display: flex; gap: 16px;
+    align-items: center; padding: 12px 20px; background: #12151b;
+    border-bottom: 1px solid var(--line);
+  }
+  header .grow { flex: 1; }
+  #progress { font-variant-numeric: tabular-nums; color: var(--muted); }
+  #bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; flex: 2; }
+  #bar > div { height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+  button {
+    background: #202634; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 12px; cursor: pointer; font: inherit;
+  }
+  button:hover { border-color: var(--accent); }
+  main {
+    display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(360px, .9fr);
+    gap: 20px; padding: 20px; max-width: 1500px; margin: 0 auto;
+  }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { min-width: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .badge {
+    display: inline-block; padding: 3px 8px; border-radius: 999px;
+    background: #22304a; color: #bcd0ff; font-size: 12px; margin-right: 8px;
+  }
+  #case-id { color: var(--muted); font-size: 12px; }
+  h2 { font-size: 19px; margin: 14px 0 6px; }
+  #question-name { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+  pre {
+    white-space: pre-wrap; word-break: break-word; margin: 0;
+    font: 12.5px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+    color: #cfd6e4;
+  }
+  #options { display: grid; gap: 10px; margin-top: 16px; }
+  .option {
+    display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start;
+    text-align: left; padding: 12px; border-radius: 10px; background: #1b2130;
+    border: 1px solid var(--line);
+  }
+  .option .key {
+    display: grid; place-items: center; width: 24px; height: 24px;
+    border-radius: 6px; background: #2a3245; color: #cdd7ea; font-size: 12px;
+  }
+  .option .label { font-weight: 600; }
+  .option .desc { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .option.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .option:hover { border-color: #4a5a7a; }
+  #hint { color: var(--muted); font-size: 12px; margin-top: 14px; }
+  #saved { color: var(--good); font-size: 12px; min-height: 16px; margin-top: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .spacer { flex: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div id="progress">0 / 0</div>
+  <div id="bar"><div></div></div>
+  <div class="grow"></div>
+  <button id="prev">Prev</button>
+  <button id="next">Next</button>
+  <button id="download">Download labels</button>
+</header>
+<main>
+  <section class="panel">
+    <div><span class="badge" id="workflow"></span><span id="case-id"></span></div>
+    <pre id="state"></pre>
+  </section>
+  <section class="panel">
+    <div id="question-name"></div>
+    <h2 id="instructions"></h2>
+    <div id="options"></div>
+    <div id="saved"></div>
+    <div id="hint">Keys: 1 to 4 label and advance. Left / Right move. U unmarks. Enter skips without a label.</div>
+  </section>
+</main>
+<script>
+const PACKET = /*__PACKET__*/;
+const STORE = "eyewright-label-audit-v1";
+const items = PACKET.items;
+let idx = 0;
+let labels = {};
+try { labels = JSON.parse(localStorage.getItem(STORE) || "{}"); } catch (e) { labels = {}; }
+
+const $ = (id) => document.getElementById(id);
+const keyOf = (item) => item.case_id + "::" + item.question;
+
+function optionsFor(item) {
+  if (item.type === "score") {
+    return item.criteria.map((desc, i) => [String(i), desc]);
+  }
+  return Object.entries(item.criteria);
+}
+
+function save() {
+  localStorage.setItem(STORE, JSON.stringify(labels));
+}
+
+function render() {
+  const item = items[idx];
+  const selected = labels[keyOf(item)];
+  $("workflow").textContent = item.workflow;
+  $("case-id").textContent = item.case_id;
+  $("question-name").textContent = item.question + " · " + item.type;
+  $("instructions").textContent = item.instructions;
+  $("state").textContent = JSON.stringify(item.state, null, 2);
+
+  const box = $("options");
+  box.replaceChildren();
+  optionsFor(item).forEach(([label, desc], i) => {
+    const btn = document.createElement("button");
+    btn.className = "option" + (selected === label ? " selected" : "");
+    btn.type = "button";
+    const key = document.createElement("span");
+    key.className = "key";
+    key.textContent = String(i + 1);
+    const body = document.createElement("span");
+    const l = document.createElement("span");
+    l.className = "label";
+    l.textContent = label;
+    const d = document.createElement("span");
+    d.className = "desc";
+    d.textContent = desc;
+    body.append(l, d);
+    btn.append(key, body);
+    btn.addEventListener("click", () => setLabel(label));
+    box.append(btn);
+  });
+
+  const done = items.filter((it) => labels[keyOf(it)] !== undefined).length;
+  $("progress").textContent = done + " / " + items.length;
+  $("bar").firstElementChild.style.width = (100 * done / items.length) + "%";
+  $("saved").textContent = selected !== undefined ? "recorded: " + selected : "";
+}
+
+function setLabel(label) {
+  labels[keyOf(items[idx])] = label;
+  save();
+  render();
+  if (idx < items.length - 1) {
+    idx += 1;
+    render();
+  }
+}
+
+function move(delta) {
+  idx = Math.max(0, Math.min(items.length - 1, idx + delta));
+  render();
+}
+
+$("prev").addEventListener("click", () => move(-1));
+$("next").addEventListener("click", () => move(1));
+$("download").addEventListener("click", () => {
+  const rows = items.map((it) => ({
+    case_id: it.case_id,
+    question: it.question,
+    label: labels[keyOf(it)] === undefined ? null : labels[keyOf(it)],
+  }));
+  const blob = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "labels.json";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.target instanceof HTMLInputElement) return;
+  const item = items[idx];
+  if (event.key >= "1" && event.key <= "9") {
+    const opts = optionsFor(item);
+    const n = Number(event.key) - 1;
+    if (n < opts.length) setLabel(opts[n][0]);
+    event.preventDefault();
+  } else if (event.key === "ArrowLeft") {
+    move(-1); event.preventDefault();
+  } else if (event.key === "ArrowRight") {
+    move(1); event.preventDefault();
+  } else if (event.key.toLowerCase() === "u") {
+    delete labels[keyOf(item)]; save(); render(); event.preventDefault();
+  } else if (event.key === "Enter") {
+    move(1); event.preventDefault();
+  }
+});
+
+render();
+</script>
+</body>
+</html>
