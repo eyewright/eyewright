@@ -69,6 +69,7 @@
   .option:hover { border-color: #4a5a7a; }
   #hint { color: var(--muted); font-size: 12px; margin-top: 14px; }
   #saved { color: var(--good); font-size: 12px; min-height: 16px; margin-top: 8px; }
+  #remote { color: var(--muted); font-size: 12px; min-height: 16px; margin-top: 4px; }
   .row { display: flex; gap: 8px; align-items: center; }
   .spacer { flex: 1; }
 </style>
@@ -80,6 +81,7 @@
   <div class="grow"></div>
   <button id="prev">Prev</button>
   <button id="next">Next</button>
+  <button id="save">Save to desktop</button>
   <button id="download">Download labels</button>
 </header>
 <main>
@@ -92,6 +94,7 @@
     <h2 id="instructions"></h2>
     <div id="options"></div>
     <div id="saved"></div>
+    <div id="remote"></div>
     <div id="hint">Keys: 1 to 4 label and advance. Left / Right move. U unmarks. Enter skips without a label.</div>
   </section>
 </main>
@@ -202,6 +205,26 @@ document.addEventListener("keydown", (event) => {
     delete labels[keyOf(item)]; save(); render(); event.preventDefault();
   } else if (event.key === "Enter") {
     move(1); event.preventDefault();
+  }
+});
+
+$("save").addEventListener("click", async () => {
+  const rows = items.map((it) => ({
+    case_id: it.case_id,
+    question: it.question,
+    label: labels[keyOf(it)] === undefined ? null : labels[keyOf(it)],
+  }));
+  try {
+    const res = await fetch("/labels", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rows),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || res.statusText);
+    $("remote").textContent = "saved " + body.saved + " to desktop (" + body.unlabeled + " unlabeled)";
+  } catch (err) {
+    $("remote").textContent = "save failed: " + err.message + ". Use Download labels.";
   }
 });
 
